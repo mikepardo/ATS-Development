@@ -23,6 +23,9 @@ export default async function DashboardLayout({
                 <a href="/dashboard" className="text-gray-700 hover:text-primary-500 px-3 py-2 rounded-md text-sm font-medium">
                   Dashboard
                 </a>
+                <a href="/dashboard/positions" className="text-gray-700 hover:text-primary-500 px-3 py-2 rounded-md text-sm font-medium">
+                  Positions
+                </a>
                 <a href="/dashboard/jobs" className="text-gray-700 hover:text-primary-500 px-3 py-2 rounded-md text-sm font-medium">
                   Jobs
                 </a>
