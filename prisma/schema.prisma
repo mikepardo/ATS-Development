@@ -1,0 +1,767 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["fullTextSearch"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ ORGANIZATION & USERS ============
+
+model Organization {
+  id                String   @id @default(cuid())
+  name              String
+  slug              String   @unique
+  logo              String?
+  website           String?
+  industry          String?
+  size              CompanySize?
+  settings          Json     @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  users             User[]
+  jobs              Job[]
+  candidates        Candidate[]
+  jobDescriptionTemplates JobDescriptionTemplate[]
+  interviewTemplates InterviewTemplate[]
+  pipelines         Pipeline[]
+  emailTemplates    EmailTemplate[]
+  departments       Department[]
+  locations         Location[]
+  tags              Tag[]
+}
+
+enum CompanySize {
+  STARTUP_1_10
+  SMALL_11_50
+  MEDIUM_51_200
+  LARGE_201_500
+  ENTERPRISE_500_PLUS
+}
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  name              String
+  avatar            String?
+  role              UserRole @default(RECRUITER)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  calendarConnections CalendarConnection[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  assignedJobs      JobAssignment[]
+  interviews        Interview[] @relation("Interviewer")
+  scheduledInterviews Interview[] @relation("Scheduler")
+  activities        Activity[]
+  comments          Comment[]
+  evaluations       Evaluation[]
+}
+
+enum UserRole {
+  ADMIN
+  HIRING_MANAGER
+  RECRUITER
+  INTERVIEWER
+  VIEWER
+}
+
+model Department {
+  id                String   @id @default(cuid())
+  name              String
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  jobs              Job[]
+}
+
+model Location {
+  id                String   @id @default(cuid())
+  name              String
+  city              String?
+  state             String?
+  country           String
+  remote            Boolean  @default(false)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  jobs              Job[]
+}
+
+// ============ JOB DESCRIPTIONS & POSITIONS ============
+
+model JobDescriptionTemplate {
+  id                String   @id @default(cuid())
+  title             String
+  description       String   @db.Text
+  requirements      String?  @db.Text
+  responsibilities  String?  @db.Text
+  benefits          String?  @db.Text
+  salaryMin         Decimal? @db.Decimal(10, 2)
+  salaryMax         Decimal? @db.Decimal(10, 2)
+  salaryCurrency    String?  @default("USD")
+  employmentType    EmploymentType?
+  experienceLevel   ExperienceLevel?
+  skills            String[] @default([])
+  category          String?
+  isPublic          Boolean  @default(false)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  jobs              Job[]
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  TEMPORARY
+  INTERNSHIP
+  FREELANCE
+}
+
+enum ExperienceLevel {
+  ENTRY
+  MID
+  SENIOR
+  LEAD
+  EXECUTIVE
+}
+
+model Job {
+  id                String   @id @default(cuid())
+  title             String
+  slug              String
+  description       String   @db.Text
+  requirements      String?  @db.Text
+  responsibilities  String?  @db.Text
+  benefits          String?  @db.Text
+  salaryMin         Decimal? @db.Decimal(10, 2)
+  salaryMax         Decimal? @db.Decimal(10, 2)
+  salaryCurrency    String   @default("USD")
+  salaryVisible     Boolean  @default(false)
+  employmentType    EmploymentType
+  experienceLevel   ExperienceLevel?
+  skills            String[] @default([])
+  status            JobStatus @default(DRAFT)
+  priority          JobPriority @default(MEDIUM)
+  openings          Int      @default(1)
+  filled            Int      @default(0)
+  hiringDeadline    DateTime?
+  publishedAt       DateTime?
+  closedAt          DateTime?
+
+  departmentId      String?
+  department        Department? @relation(fields: [departmentId], references: [id])
+  locationId        String?
+  location          Location? @relation(fields: [locationId], references: [id])
+  templateId        String?
+  template          JobDescriptionTemplate? @relation(fields: [templateId], references: [id])
+  pipelineId        String?
+  pipeline          Pipeline? @relation(fields: [pipelineId], references: [id])
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  applications      Application[]
+  assignments       JobAssignment[]
+  jobBoardPostings  JobBoardPosting[]
+  screeningQuestions ScreeningQuestion[]
+  interviewPlan     InterviewPlanStage[]
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  ON_HOLD
+  CLOSED
+  CANCELLED
+}
+
+enum JobPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model JobAssignment {
+  id                String   @id @default(cuid())
+  jobId             String
+  job               Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+  role              JobAssignmentRole @default(TEAM_MEMBER)
+  createdAt         DateTime @default(now())
+
+  @@unique([jobId, userId])
+}
+
+enum JobAssignmentRole {
+  HIRING_MANAGER
+  RECRUITER
+  TEAM_MEMBER
+}
+
+model ScreeningQuestion {
+  id                String   @id @default(cuid())
+  jobId             String
+  job               Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  question          String
+  type              QuestionType
+  options           String[] @default([])
+  required          Boolean  @default(true)
+  isKnockout        Boolean  @default(false)
+  knockoutAnswer    String?
+  weight            Int      @default(1)
+  order             Int
+
+  answers           ScreeningAnswer[]
+}
+
+enum QuestionType {
+  TEXT
+  TEXTAREA
+  SELECT
+  MULTISELECT
+  BOOLEAN
+  NUMBER
+  DATE
+  FILE
+}
+
+// ============ CANDIDATES & APPLICATIONS ============
+
+model Candidate {
+  id                String   @id @default(cuid())
+  email             String
+  firstName         String
+  lastName          String
+  phone             String?
+  linkedIn          String?
+  github            String?
+  portfolio         String?
+  location          String?
+  currentTitle      String?
+  currentCompany    String?
+  yearsExperience   Int?
+  source            CandidateSource?
+  sourceDetail      String?
+  tags              Tag[]
+
+  // AI-Generated Analysis
+  aiSummary         String?  @db.Text
+  aiStrengths       String[] @default([])
+  aiConcerns        String[] @default([])
+  aiSkillsExtracted String[] @default([])
+
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  resumes           Resume[]
+  applications      Application[]
+  activities        Activity[]
+
+  @@unique([email, organizationId])
+}
+
+enum CandidateSource {
+  APPLIED
+  SOURCED
+  REFERRED
+  AGENCY
+  INTERNAL
+  JOB_BOARD
+  LINKEDIN
+  CAREER_SITE
+  OTHER
+}
+
+model Resume {
+  id                String   @id @default(cuid())
+  candidateId       String
+  candidate         Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  fileName          String
+  fileUrl           String
+  fileSize          Int
+  mimeType          String
+
+  // Parsed Data
+  parsedText        String?  @db.Text
+  parsedData        Json?    // Structured parsed resume data
+  workHistory       Json?    // Array of work experiences
+  education         Json?    // Array of education entries
+  skills            String[] @default([])
+  certifications    String[] @default([])
+  languages         String[] @default([])
+
+  // Verification Flags
+  workHistoryVerified    Boolean @default(false)
+  educationVerified      Boolean @default(false)
+  referencesVerified     Boolean @default(false)
+
+  isPrimary         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Application {
+  id                String   @id @default(cuid())
+  candidateId       String
+  candidate         Candidate @relation(fields: [candidateId], references: [id])
+  jobId             String
+  job               Job      @relation(fields: [jobId], references: [id])
+  resumeId          String?
+
+  // Pipeline Status
+  stageId           String?
+  stage             PipelineStage? @relation(fields: [stageId], references: [id])
+  stageEnteredAt    DateTime?
+  status            ApplicationStatus @default(NEW)
+
+  // AI Analysis
+  matchScore        Int?     // 0-100 score
+  matchGrade        MatchGrade?
+  matchExplanation  String?  @db.Text
+  suitabilityReport Json?    // Detailed AI analysis
+
+  // Work History & Education Verification
+  workHistoryAnalysis    Json?
+  educationAnalysis      Json?
+  referenceAnalysis      Json?
+  strengthsAnalysis      String[] @default([])
+  concernsAnalysis       String[] @default([])
+  investigationAreas     String[] @default([])
+
+  // Rejection/Withdrawal
+  rejectionReason   String?
+  rejectedAt        DateTime?
+  withdrawnAt       DateTime?
+  withdrawalReason  String?
+
+  // Offer
+  offerId           String?  @unique
+  hiredAt           DateTime?
+  startDate         DateTime?
+
+  appliedAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  screeningAnswers  ScreeningAnswer[]
+  interviews        Interview[]
+  evaluations       Evaluation[]
+  offers            Offer[]
+  activities        Activity[]
+  comments          Comment[]
+}
+
+enum ApplicationStatus {
+  NEW
+  IN_REVIEW
+  SCREENING
+  INTERVIEWING
+  OFFER
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+enum MatchGrade {
+  A  // Excellent match (85-100)
+  B  // Good match (70-84)
+  C  // Moderate match (50-69)
+  D  // Poor match (0-49)
+}
+
+model ScreeningAnswer {
+  id                String   @id @default(cuid())
+  applicationId     String
+  application       Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  questionId        String
+  question          ScreeningQuestion @relation(fields: [questionId], references: [id])
+  answer            String
+  score             Int?
+  isKnockout        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+}
+
+// ============ PIPELINE & WORKFLOW ============
+
+model Pipeline {
+  id                String   @id @default(cuid())
+  name              String
+  description       String?
+  isDefault         Boolean  @default(false)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  stages            PipelineStage[]
+  jobs              Job[]
+}
+
+model PipelineStage {
+  id                String   @id @default(cuid())
+  pipelineId        String
+  pipeline          Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  name              String
+  description       String?
+  color             String   @default("#6366f1")
+  order             Int
+  type              StageType @default(ACTIVE)
+  autoActions       Json?    // Automation rules
+
+  applications      Application[]
+  interviewPlanStages InterviewPlanStage[]
+}
+
+enum StageType {
+  ACTIVE      // Normal pipeline stage
+  INTERVIEW   // Interview-specific stage
+  OFFER       // Offer stage
+  HIRED       // Final hired stage
+  REJECTED    // Rejection stage
+}
+
+model InterviewPlanStage {
+  id                String   @id @default(cuid())
+  jobId             String
+  job               Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  stageId           String
+  stage             PipelineStage @relation(fields: [stageId], references: [id])
+  name              String
+  description       String?
+  interviewType     InterviewType
+  duration          Int      @default(60) // minutes
+  order             Int
+  interviewers      String[] @default([]) // User IDs
+  templateId        String?
+  template          InterviewTemplate? @relation(fields: [templateId], references: [id])
+}
+
+enum InterviewType {
+  PHONE_SCREEN
+  VIDEO
+  ONSITE
+  TECHNICAL
+  PANEL
+  CULTURE_FIT
+  FINAL
+  OTHER
+}
+
+// ============ INTERVIEWS & SCHEDULING ============
+
+model Interview {
+  id                String   @id @default(cuid())
+  applicationId     String
+  application       Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  title             String
+  description       String?
+  type              InterviewType
+  status            InterviewStatus @default(SCHEDULED)
+
+  // Scheduling
+  scheduledAt       DateTime?
+  duration          Int      @default(60)
+  timezone          String   @default("UTC")
+  location          String?
+  meetingUrl        String?
+  meetingProvider   MeetingProvider?
+  calendarEventId   String?  // External calendar event ID
+
+  // Participants
+  interviewerId     String
+  interviewer       User     @relation("Interviewer", fields: [interviewerId], references: [id])
+  scheduledById     String
+  scheduledBy       User     @relation("Scheduler", fields: [scheduledById], references: [id])
+
+  // Self-scheduling
+  selfScheduleToken String?  @unique
+  selfScheduleExpiry DateTime?
+  availableSlots    Json?    // Available time slots for self-scheduling
+
+  // Interview Guide
+  templateId        String?
+  template          InterviewTemplate? @relation(fields: [templateId], references: [id])
+  interviewGuide    Json?    // Generated interview questions
+
+  // Completion
+  completedAt       DateTime?
+  feedback          String?  @db.Text
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  evaluations       Evaluation[]
+}
+
+enum InterviewStatus {
+  PENDING_SCHEDULE
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  RESCHEDULED
+}
+
+enum MeetingProvider {
+  MICROSOFT_TEAMS
+  ZOOM
+  GOOGLE_MEET
+  IN_PERSON
+  PHONE
+  OTHER
+}
+
+model InterviewTemplate {
+  id                String   @id @default(cuid())
+  name              String
+  description       String?
+  type              InterviewType
+  duration          Int      @default(60)
+  questions         Json     // Array of interview questions
+  scorecardCriteria Json     // Evaluation criteria
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  interviews        Interview[]
+  interviewPlanStages InterviewPlanStage[]
+}
+
+model Evaluation {
+  id                String   @id @default(cuid())
+  applicationId     String
+  application       Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  interviewId       String?
+  interview         Interview? @relation(fields: [interviewId], references: [id])
+  evaluatorId       String
+  evaluator         User     @relation(fields: [evaluatorId], references: [id])
+
+  overallRating     Int      // 1-5 scale
+  recommendation    Recommendation
+  scores            Json     // Criteria-based scores
+  strengths         String?  @db.Text
+  concerns          String?  @db.Text
+  notes             String?  @db.Text
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+enum Recommendation {
+  STRONG_YES
+  YES
+  MAYBE
+  NO
+  STRONG_NO
+}
+
+// ============ CALENDAR INTEGRATION ============
+
+model CalendarConnection {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          CalendarProvider
+  accessToken       String   @db.Text
+  refreshToken      String?  @db.Text
+  tokenExpiry       DateTime?
+  calendarId        String?
+  email             String
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([userId, provider])
+}
+
+enum CalendarProvider {
+  MICROSOFT_OUTLOOK
+  GOOGLE_CALENDAR
+}
+
+// ============ OFFERS ============
+
+model Offer {
+  id                String   @id @default(cuid())
+  applicationId     String
+  application       Application @relation(fields: [applicationId], references: [id])
+
+  title             String
+  salary            Decimal  @db.Decimal(10, 2)
+  salaryCurrency    String   @default("USD")
+  salaryPeriod      SalaryPeriod @default(ANNUAL)
+  bonus             Decimal? @db.Decimal(10, 2)
+  equity            String?
+  startDate         DateTime?
+  expiryDate        DateTime?
+
+  status            OfferStatus @default(DRAFT)
+  letterContent     String?  @db.Text
+  signedDocumentUrl String?
+
+  sentAt            DateTime?
+  respondedAt       DateTime?
+  rejectionReason   String?
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+enum SalaryPeriod {
+  HOURLY
+  MONTHLY
+  ANNUAL
+}
+
+enum OfferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  VIEWED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  WITHDRAWN
+}
+
+// ============ JOB BOARD POSTINGS ============
+
+model JobBoardPosting {
+  id                String   @id @default(cuid())
+  jobId             String
+  job               Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  board             JobBoard
+  externalId        String?
+  status            PostingStatus @default(PENDING)
+  postedAt          DateTime?
+  expiresAt         DateTime?
+  url               String?
+  applicationsCount Int      @default(0)
+  viewsCount        Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([jobId, board])
+}
+
+enum JobBoard {
+  LINKEDIN
+  INDEED
+  GLASSDOOR
+  ZIPRECRUITER
+  CAREER_SITE
+  INTERNAL
+  OTHER
+}
+
+enum PostingStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  EXPIRED
+  REMOVED
+}
+
+// ============ ACTIVITIES & AUDIT ============
+
+model Activity {
+  id                String   @id @default(cuid())
+  type              ActivityType
+  description       String
+  metadata          Json?
+
+  userId            String?
+  user              User?    @relation(fields: [userId], references: [id])
+  candidateId       String?
+  candidate         Candidate? @relation(fields: [candidateId], references: [id])
+  applicationId     String?
+  application       Application? @relation(fields: [applicationId], references: [id])
+
+  createdAt         DateTime @default(now())
+}
+
+enum ActivityType {
+  APPLICATION_CREATED
+  APPLICATION_UPDATED
+  STAGE_CHANGED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  EVALUATION_SUBMITTED
+  OFFER_SENT
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  CANDIDATE_HIRED
+  CANDIDATE_REJECTED
+  EMAIL_SENT
+  NOTE_ADDED
+  DOCUMENT_UPLOADED
+  AI_ANALYSIS_COMPLETED
+}
+
+model Comment {
+  id                String   @id @default(cuid())
+  content           String   @db.Text
+  authorId          String
+  author            User     @relation(fields: [authorId], references: [id])
+  applicationId     String
+  application       Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  isPrivate         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// ============ TAGS & ORGANIZATION ============
+
+model Tag {
+  id                String   @id @default(cuid())
+  name              String
+  color             String   @default("#6366f1")
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  candidates        Candidate[]
+
+  @@unique([name, organizationId])
+}
+
+// ============ EMAIL TEMPLATES ============
+
+model EmailTemplate {
+  id                String   @id @default(cuid())
+  name              String
+  subject           String
+  body              String   @db.Text
+  type              EmailTemplateType
+  isDefault         Boolean  @default(false)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+enum EmailTemplateType {
+  APPLICATION_RECEIVED
+  INTERVIEW_INVITATION
+  INTERVIEW_REMINDER
+  INTERVIEW_FEEDBACK_REQUEST
+  OFFER_LETTER
+  REJECTION
+  CUSTOM
+}
