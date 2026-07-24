@@ -7,6 +7,56 @@ time — inventions, business ideas, apps, products, anything. Save each idea,
 pile up your thoughts about it over time, and when you're ready, sit down with
 **Claude** to turn it into a plan, a spec, or an MVP.
 
+Ember comes in **two flavors that share the same design and features**:
+
+1. **📱 Native iOS app** (`Ember.xcodeproj`) — SwiftUI + SwiftData, built in Xcode.
+2. **🌐 Web app / PWA** (`index.html` + `app.js`) — runs in any browser and
+   installs to your iPhone Home Screen. **No Mac or Xcode required**, and it's
+   what deploys automatically to the web (e.g. Vercel).
+
+Pick whichever fits you — or use both. This README covers both.
+
+---
+
+## 🌐 Web app (PWA) — run it anywhere
+
+The web version is a zero-dependency, single-page app. It works on your iPhone,
+iPad, Mac, and PC, stores everything locally in your browser, and can be
+installed like a native app.
+
+### Run it
+- **Deployed:** push this repo to any static host (Vercel serves it out of the
+  box — `index.html` is the entry point). Open the URL on any device.
+- **Locally:** from the repo root, run `python3 -m http.server 8000` and open
+  `http://localhost:8000`.
+
+### Install on your iPhone
+1. Open the deployed URL in **Safari**.
+2. Tap the **Share** button → **Add to Home Screen**.
+3. Launch Ember from your Home Screen — it runs full-screen like a native app,
+   with its own icon, and works offline.
+
+### Turn on "Build with Claude" (web)
+Open **Settings** (gear icon) and paste an Anthropic API key from
+console.anthropic.com. The web app calls Claude directly from your browser
+(using the `anthropic-dangerous-direct-browser-access` opt-in). Your key is
+stored only in your browser's local storage on that device.
+
+> **Security note:** browser local storage isn't as hardened as the iOS
+> Keychain, so use the web app on devices you trust. The native iOS app stores
+> the key in the Keychain instead.
+
+### Web files
+```
+index.html            App shell + PWA meta tags
+styles.css            The "ember" design system (light + dark)
+app.js                All logic: state, storage, rendering, Claude streaming
+manifest.webmanifest  PWA manifest (installable, standalone)
+sw.js                 Service worker (offline app shell)
+vercel.json           Static hosting config
+icons/                App icons (generated from the flame mark)
+```
+
 ---
 
 ## What it does
@@ -30,7 +80,7 @@ pile up your thoughts about it over time, and when you're ready, sit down with
 
 ---
 
-## Getting started
+## 📱 iOS app — getting started
 
 ### Requirements
 - **Xcode 16** or later (uses Xcode's synchronized file groups)
